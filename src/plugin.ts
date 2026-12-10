@@ -62,8 +62,44 @@ function endpoint(value: unknown): string {
   return `${base}/webservices/rest.php`;
 }
 
+const COUNT_SUBNET_IPS = "teemip/get_nb_of_registered_ips_in_subnet";
+const PICK_SUBNET = "teemip/pick_subnet_in_block";
+// TeemIP's REST commands accept only these parent classes; the first is the default.
+const TEEMIP_PARENT_CLASSES: Record<string, string[]> = {
+  [COUNT_SUBNET_IPS]: ["IPv4Subnet", "IPv6Subnet"],
+  "teemip/pick_ip_address_in_subnet": ["IPv4Subnet", "IPv6Subnet"],
+  "teemip/pick_ip_address_in_range": ["IPv4Range", "IPv6Range"],
+  [PICK_SUBNET]: ["IPv4Block", "IPv6Block"],
+};
+const SINGLE_OBJECT_WRITES = new Set([
+  "core/create", "core/update", "core/apply_stimulus",
+  ...Object.keys(TEEMIP_PARENT_CLASSES).filter((operation) => operation !== COUNT_SUBNET_IPS),
+]);
+
+function teemipParameters(input: Record<string, unknown>, operation: string): Record<string, unknown> {
+  const classes = TEEMIP_PARENT_CLASSES[operation];
+  if (classes === undefined) return { operation };
+  const className = text(input.class ?? classes[0], "class");
+  if (!classes.includes(className)) throw new Error(`class must be ${classes.join(" or ")}`);
+  if (operation === COUNT_SUBNET_IPS) {
+    return { operation, class: className, key: input.id === undefined ? text(input.query ?? `SELECT ${className}`, "query") : integer(input.id, "id") };
+  }
+  // Registration targets one numeric parent ID; TeemIP also stores the key as the new subnet's block_id.
+  const key = integer(input.id, "id");
+  const fields = record(input.fields ?? {}, "fields");
+  if (operation === PICK_SUBNET && (fields.mask === undefined || fields.mask === null || fields.mask === "")) {
+    throw new Error("fields.mask is required: an IPv4 mask such as 255.255.255.0, or an IPv6 prefix length");
+  }
+  return {
+    operation, class: className, key, fields,
+    output_fields: text(input.outputFields ?? "*", "outputFields"),
+    comment: text(input.comment ?? "BitSentry runbook action", "comment"),
+  };
+}
+
 function parameters(input: Record<string, unknown>, operation: string): Record<string, unknown> {
   if (operation === "list_operations") return { operation };
+  if (operation.startsWith("teemip/")) return teemipParameters(input, operation);
   const className = text(input.class ?? "UserRequest", "class");
   if (!/^[A-Za-z]\w*$/.test(className)) throw new Error("class must be one iTop class name");
   const body: Record<string, unknown> = { operation, class: className };
@@ -146,7 +182,7 @@ async function execute(context: DesktopPluginCodeActionContext, operation: strin
     const object = record(value, "iTop object");
     if (object.code !== 0) return { ok: false, status: 502, summary: "iTop reported an object error", data: { code: object.code } };
   }
-  if ((operation === "core/create" || operation === "core/update" || operation === "core/apply_stimulus") && Object.keys(objects).length !== 1) {
+  if (SINGLE_OBJECT_WRITES.has(operation) && Object.keys(objects).length !== 1) {
     throw new Error("iTop did not confirm exactly one modified object");
   }
   return { ok: true, status: response.status, summary: `iTop ${operation} succeeded`, data: payload };
@@ -160,6 +196,12 @@ const idField: DesktopPluginFieldDefinition = { key: "id", label: "Object ID", t
 const fieldsField: DesktopPluginFieldDefinition = { key: "fields", label: "iTop attributes (JSON)", type: "json", required: true };
 const outputField = { ...field("outputFields", "Returned attributes"), defaultValue: "*" };
 const commentField = field("comment", "Audit comment");
+
+function teemipClassField(operation: string): DesktopPluginFieldDefinition {
+  const classes = TEEMIP_PARENT_CLASSES[operation] ?? [];
+  return { ...field("class", `Parent class (${classes.join(" or ")})`), enumValues: classes, defaultValue: classes[0] };
+}
+const teemipFieldsField: DesktopPluginFieldDefinition = { key: "fields", label: "Attributes of the new IP address (JSON, optional)", type: "json", required: false };
 
 function action(id: string, title: string, operation: string, fields: DesktopPluginFieldDefinition[], riskLevel: "read" | "write"): DesktopCodePluginAction {
   return { id, title, description: title, riskLevel, fields, execute: (context) => execute(context, operation) };
@@ -185,8 +227,8 @@ export const plugin: DesktopCodePlugin = {
       return state;
     },
   },
-  id: "itop", name: "iTop", version: "0.2.2", type: "data_source",
-  description: "CRUD for iTop tickets, requests, and CMDB objects, with lifecycle transitions and related-object lookup.",
+  id: "itop", name: "iTop", version: "0.3.0", type: "data_source",
+  description: "CRUD for iTop tickets, requests, and CMDB objects, with lifecycle transitions, related-object lookup, and TeemIP IP registration.",
   auth: { requiredSets: [["authToken"], ["username", "password"]], fields: [
     field("baseUrl", "Legacy runbook instance URL (named connections use configuration)"),
     { ...field("authToken", "iTop application/personal token"), secret: true },
@@ -211,6 +253,19 @@ export const plugin: DesktopCodePlugin = {
       { key: "depth", label: "Relation depth (1–10)", type: "number", required: false, defaultValue: 1 },
       { ...field("direction", "Direction"), enumValues: ["up", "down"], defaultValue: "down" },
     ], "read"),
+    action("get_teemip_version", "Read the TeemIP web services version", "teemip/get_webservices_version", [], "read"),
+    action("get_teemip_subnet_ip_counts", "Count registered and free IP addresses in TeemIP subnets", COUNT_SUBNET_IPS, [teemipClassField(COUNT_SUBNET_IPS),
+      { key: "id", label: "Subnet ID (or use an OQL query)", type: "number", required: false },
+      field("query", "OQL query selecting subnets"),
+    ], "read"),
+    action("create_teemip_ip_in_subnet", "Register the next free IP address in a TeemIP subnet", "teemip/pick_ip_address_in_subnet",
+      [teemipClassField("teemip/pick_ip_address_in_subnet"), { ...idField, label: "Subnet ID" }, teemipFieldsField, outputField, commentField], "write"),
+    action("create_teemip_ip_in_range", "Register the next free IP address in a TeemIP IP range", "teemip/pick_ip_address_in_range",
+      [teemipClassField("teemip/pick_ip_address_in_range"), { ...idField, label: "IP range ID" }, teemipFieldsField, outputField, commentField], "write"),
+    action("create_teemip_subnet_in_block", "Register the next free subnet in a TeemIP IP block", PICK_SUBNET,
+      [teemipClassField(PICK_SUBNET), { ...idField, label: "IP block ID" },
+        { ...fieldsField, label: "New subnet attributes (JSON), including mask: 255.255.255.0 for IPv4 or a prefix length for IPv6" },
+        outputField, commentField], "write"),
   ],
 };
 

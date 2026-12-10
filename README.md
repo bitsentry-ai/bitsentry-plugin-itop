@@ -88,6 +88,11 @@ SDK summary/status. Results may contain internal ticket content. Writes require
 | `get_object` | `class`, numeric `id`, optional `outputFields` | read |
 | `list_objects` | `class`, optional OQL `query`, `limit`, `page`, `outputFields` | read |
 | `get_related` | `class`, numeric `id`, optional `relation`, `depth`, `direction` | read |
+| `get_teemip_version` | none | read |
+| `get_teemip_subnet_ip_counts` | `class` (`IPv4Subnet`/`IPv6Subnet`), numeric `id` or OQL `query` | read |
+| `create_teemip_ip_in_subnet` | `class` (`IPv4Subnet`/`IPv6Subnet`), numeric `id`, optional `fields`, `outputFields`, `comment` | write |
+| `create_teemip_ip_in_range` | `class` (`IPv4Range`/`IPv6Range`), numeric `id`, optional `fields`, `outputFields`, `comment` | write |
+| `create_teemip_subnet_in_block` | `class` (`IPv4Block`/`IPv6Block`), numeric `id`, `fields` with `mask`, optional `outputFields`, `comment` | write |
 | `create_object` | `class`, `fields`, optional `outputFields`, `comment` | write |
 | `update_object` | `class`, numeric `id`, `fields`, optional `outputFields`, `comment` | write |
 | `apply_stimulus` | `class`, numeric `id`, `stimulus`, optional `fields`, `comment` | write |
@@ -102,6 +107,14 @@ Assignment/closing use `apply_stimulus` with the model's stimulus and required
 fields, rather than arbitrary status updates. Private/public notes use the
 case-log structures in `fields.private_log` / `fields.public_log`; public logs
 can notify customers. Custom stopwatch APIs are not implemented by generic CRUD.
+
+The TeemIP actions call the REST commands of the TeemIP IP management
+extension and need it installed; `list_operations` shows whether it is. The
+`create_teemip_` actions register the next free IP address or subnet under one
+numeric parent ID. TeemIP sets the organization, IP configuration and the
+address itself; `fields` adds other attributes, and a subnet needs `mask`
+(`255.255.255.0` for IPv4, a prefix length for IPv6). Each run registers a new
+object, so a retry after a timeout can register a second one.
 
 Deletion targets one numeric ID. It defaults to `simulate: true`; actual deletion
 requires `simulate: false` and `confirmDelete: true`. Inspect the preview first.

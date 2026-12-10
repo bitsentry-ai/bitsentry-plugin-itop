@@ -8,7 +8,7 @@
 - Never commit an auth file or put credentials on the command line (use `BITSENTRY_PLUGIN_AUTH_FILE`). Never log tokens, passwords or ticket contents.
 - Update, delete and `apply_stimulus` target one numeric `id`, never OQL or bulk keys. Delete previews by default; real deletion needs `simulate: false` and `confirmDelete: true`. Status changes go through `apply_stimulus`. After a write times out, reconcile before retrying.
 - Writing `fields.public_log` can notify the customer. Treat it as sending a message.
-- Requests go only to an exact HTTPS base in `ITOP_ALLOWED_BASE_URLS`, with redirects refused. Do not hard-code classes or fields beyond the `UserRequest` default; data models differ per install.
+- Requests go only to an exact HTTPS base in `ITOP_ALLOWED_BASE_URLS`, with redirects refused. Do not hard-code classes or fields beyond the `UserRequest` default and the parent classes TeemIP's own commands accept; data models differ per install.
 
 ## Verify
 
