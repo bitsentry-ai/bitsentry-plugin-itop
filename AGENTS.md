@@ -15,7 +15,7 @@
 CI runs plain `pnpm`. When checked out inside Desktop CE, add `--ignore-workspace` after `pnpm`.
 
 ```sh
-pnpm install --frozen-lockfile && pnpm run build && pnpm run typecheck && pnpm run lint && pnpm run test && pnpm knip
+pnpm install --frozen-lockfile && pnpm run format && pnpm run typecheck && pnpm run lint && pnpm run knip && pnpm test && pnpm run build
 ```
 
 `build` fails when a `create_`, `update_`, `delete_` or `apply_` action is not `write`, or when `package.json` and `src/plugin.ts` versions differ.
