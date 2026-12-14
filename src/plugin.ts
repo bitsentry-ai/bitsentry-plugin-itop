@@ -51,6 +51,8 @@ const SINGLE_OBJECT_WRITES = new Set([
   ),
 ]);
 
+const DELETE_OK_OBJECT_CODES = new Set<unknown>([0, 2, 5]);
+
 function requireRecord(value: unknown, label: string): Record<string, unknown> {
   if (!isPlainRecord(value)) {
     throw new Error(`${label} must be a JSON object`);
@@ -65,6 +67,26 @@ function requirePositiveId(value: unknown, label: string): number {
     );
   }
   return value;
+}
+
+function requireBoundedInteger(
+  value: unknown,
+  fallback: number,
+  label: string,
+  max = Number.MAX_SAFE_INTEGER,
+): number {
+  if (value === undefined) {
+    return fallback;
+  }
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < 1 ||
+    value > max
+  ) {
+    throw new Error(`${label} must be an integer between 1 and ${String(max)}`);
+  }
+  return boundedInteger(value, fallback, max, 1);
 }
 
 function normalizeBaseUrl(value: unknown, label = "baseUrl"): string {
@@ -213,8 +235,8 @@ function buildParameters(
     } else {
       body.key = requirePositiveId(input.id, "id");
     }
-    body.limit = boundedInteger(input.limit, 25, 100, 1);
-    body.page = boundedInteger(input.page, 1, Number.MAX_SAFE_INTEGER, 1);
+    body.limit = requireBoundedInteger(input.limit, 25, "limit", 100);
+    body.page = requireBoundedInteger(input.page, 1, "page");
     body.output_fields = requireString(
       input.outputFields ?? "*",
       "outputFields",
@@ -228,7 +250,7 @@ function buildParameters(
       "outputFields",
     );
     body.relation = requireString(input.relation ?? "impacts", "relation");
-    body.depth = boundedInteger(input.depth, 1, 10, 1);
+    body.depth = requireBoundedInteger(input.depth, 1, "depth", 10);
     const direction = input.direction ?? "down";
     if (direction !== "up" && direction !== "down") {
       throw new Error("direction must be up or down");
@@ -289,10 +311,14 @@ function buildPostWriteWarningResult(
   operation: string,
   status: number,
   payload: Record<string, unknown>,
-  confirmedObjectCount: number,
+  confirmedObjectCount: number | null,
 ): DesktopPluginCodeActionHandlerResult {
-  const warningMessage = `iTop returned code 0 for ${operation} but confirmed ${String(confirmedObjectCount)} modified objects instead of 1. Verify state in iTop before retrying.`;
-  const summary = `iTop ${operation} completed with warning: response confirmed ${String(confirmedObjectCount)} modified objects instead of 1; verify in iTop before retrying.`;
+  let countDescription = "an unrecognized objects shape";
+  if (confirmedObjectCount !== null) {
+    countDescription = `${String(confirmedObjectCount)} modified objects`;
+  }
+  const warningMessage = `iTop returned code 0 for ${operation} with ${countDescription}. Verify state in iTop before retrying.`;
+  const summary = `iTop ${operation} completed with warning: response confirmed ${countDescription}; verify in iTop before retrying.`;
   return pluginSuccess(
     summary,
     {
@@ -306,9 +332,48 @@ function buildPostWriteWarningResult(
   );
 }
 
+function isObjectCodeOk(operation: string, objectCode: unknown): boolean {
+  if (operation === "core/delete") {
+    return DELETE_OK_OBJECT_CODES.has(objectCode);
+  }
+  return objectCode === 0;
+}
+
+function isRealDelete(
+  operation: string,
+  requestBody: Record<string, unknown>,
+): boolean {
+  return operation === "core/delete" && requestBody.simulate === false;
+}
+
+function findObjectError(
+  operation: string,
+  entries: readonly [string, Record<string, unknown>][],
+  rawObjects: unknown,
+  secrets: readonly string[],
+): DesktopPluginCodeActionHandlerResult | undefined {
+  for (const [objectKey, objectRecord] of entries) {
+    if (!isObjectCodeOk(operation, objectRecord.code)) {
+      return buildItopApiError(
+        objectRecord.code,
+        objectRecord.message,
+        secrets,
+        {
+          objectKey,
+          className: readOptionalString(objectRecord.class),
+          key: objectRecord.key,
+          objects: operation === "core/delete" ? rawObjects : undefined,
+        },
+      );
+    }
+  }
+  return undefined;
+}
+
 function evaluateItopPayload(
   context: DesktopPluginCodeActionContext,
   operation: string,
+  requestBody: Record<string, unknown>,
   httpStatus: number,
   rawData: unknown,
   secrets: readonly string[],
@@ -319,12 +384,15 @@ function evaluateItopPayload(
     });
   }
   if (rawData.code !== 0) {
-    return buildItopApiError(rawData.code, rawData.message, secrets);
+    return buildItopApiError(rawData.code, rawData.message, secrets, {
+      objects: operation === "core/delete" ? rawData.objects : undefined,
+    });
   }
+  const realDelete = isRealDelete(operation, requestBody);
   const extracted = extractObjects(rawData.objects);
   if (extracted.kind === "invalid") {
-    if (SINGLE_OBJECT_WRITES.has(operation)) {
-      return buildPostWriteWarningResult(operation, httpStatus, rawData, 0);
+    if (SINGLE_OBJECT_WRITES.has(operation) || realDelete) {
+      return buildPostWriteWarningResult(operation, httpStatus, rawData, null);
     }
     return pluginError(
       502,
@@ -339,19 +407,14 @@ function evaluateItopPayload(
       category: "not_found",
     });
   }
-  for (const [objectKey, objectRecord] of extracted.entries) {
-    if (objectRecord.code !== 0) {
-      return buildItopApiError(
-        objectRecord.code,
-        objectRecord.message,
-        secrets,
-        {
-          objectKey,
-          className: readOptionalString(objectRecord.class),
-          key: objectRecord.key,
-        },
-      );
-    }
+  const objectError = findObjectError(
+    operation,
+    extracted.entries,
+    rawData.objects,
+    secrets,
+  );
+  if (objectError !== undefined) {
+    return objectError;
   }
   if (SINGLE_OBJECT_WRITES.has(operation) && extracted.entries.length !== 1) {
     return buildPostWriteWarningResult(
@@ -361,16 +424,43 @@ function evaluateItopPayload(
       extracted.entries.length,
     );
   }
+  if (realDelete && extracted.entries.length === 0) {
+    return buildPostWriteWarningResult(operation, httpStatus, rawData, 0);
+  }
   return pluginSuccess(`iTop ${operation} succeeded`, rawData, httpStatus);
+}
+
+function isTimeoutAbortReason(reason: unknown): boolean {
+  return (
+    (reason instanceof DOMException || reason instanceof Error) &&
+    reason.name === "TimeoutError"
+  );
 }
 
 function checkOperationBeforeSend(
   operation: DesktopPluginCodeActionContext["operation"],
 ): DesktopPluginCodeActionHandlerResult | undefined {
   if (operation?.signal?.aborted === true) {
+    if (isTimeoutAbortReason(operation.signal.reason)) {
+      return pluginError(504, "iTop operation deadline exceeded.", {
+        category: "upstream",
+        timedOut: true,
+        attempts: 0,
+      });
+    }
     return pluginError(502, "iTop request was cancelled.", {
       category: "upstream",
       cancelled: true,
+      attempts: 0,
+    });
+  }
+  if (
+    operation?.deadlineAt !== undefined &&
+    !Number.isFinite(operation.deadlineAt)
+  ) {
+    return pluginError(504, "iTop operation deadline is invalid.", {
+      category: "upstream",
+      timedOut: true,
       attempts: 0,
     });
   }
@@ -430,11 +520,12 @@ async function executeOperation(
   });
 
   if (!fetchResult.ok) {
-    return buildTransportOrHttpError(fetchResult, secrets);
+    return buildTransportOrHttpError(fetchResult, secrets, !isRead);
   }
   return evaluateItopPayload(
     context,
     operation,
+    body,
     fetchResult.status,
     fetchResult.data,
     secrets,
@@ -536,10 +627,13 @@ export const plugin: DesktopCodePlugin = {
   },
   persistence: {
     validateConfig(config) {
-      return {
-        ...config,
+      const normalized: Record<string, unknown> = {
         endpoint: normalizeBaseUrl(config.endpoint, "endpoint"),
       };
+      if (config.ticketMapping !== undefined) {
+        normalized.ticketMapping = config.ticketMapping;
+      }
+      return normalized;
     },
     validateResourceState({ resourceType, version, state }) {
       if (resourceType !== "ticket") {
