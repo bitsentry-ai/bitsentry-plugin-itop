@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@bitsentry/plugin-sdk':
-        specifier: https://github.com/bitsentry-ai/bitsentry-plugin-sdk/releases/download/v0.2.0/bitsentry-plugin-sdk-0.2.0.tgz
-        version: https://github.com/bitsentry-ai/bitsentry-plugin-sdk/releases/download/v0.2.0/bitsentry-plugin-sdk-0.2.0.tgz(@eslint/js@10.0.1(eslint@10.11.0(jiti@2.7.0)))(@typescript/typescript6@6.0.2)(@vitest/eslint-plugin@1.6.28(@typescript-eslint/eslint-plugin@8.70.1(@typescript-eslint/parser@8.70.1(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0)))(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0)))(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0))(vitest@4.1.12(@types/node@25.9.8)(vite@8.4.2(@types/node@25.9.8)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.1))))(eslint-plugin-sonarjs@4.2.2(eslint@10.11.0(jiti@2.7.0)))(eslint-plugin-unicorn@68.0.0(eslint@10.11.0(jiti@2.7.0)))(eslint@10.11.0(jiti@2.7.0))(globals@17.12.0)(typescript-eslint@8.70.1(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0)))
+        specifier: https://github.com/bitsentry-ai/bitsentry-plugin-sdk/releases/download/v0.3.0/bitsentry-plugin-sdk-0.3.0.tgz
+        version: https://github.com/bitsentry-ai/bitsentry-plugin-sdk/releases/download/v0.3.0/bitsentry-plugin-sdk-0.3.0.tgz(@eslint/js@10.0.1(eslint@10.11.0(jiti@2.7.0)))(@typescript/typescript6@6.0.2)(@vitest/eslint-plugin@1.6.28(@typescript-eslint/eslint-plugin@8.70.1(@typescript-eslint/parser@8.70.1(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0)))(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0)))(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0))(vitest@4.1.12(@types/node@25.9.8)(vite@8.4.2(@types/node@25.9.8)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.1))))(eslint-plugin-sonarjs@4.2.2(eslint@10.11.0(jiti@2.7.0)))(eslint-plugin-unicorn@68.0.0(eslint@10.11.0(jiti@2.7.0)))(eslint@10.11.0(jiti@2.7.0))(globals@17.12.0)(typescript-eslint@8.70.1(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0)))
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -58,9 +58,9 @@ packages:
     resolution: {integrity: sha512-qehxGkRj55h/ff8EMaJ+cYhyaKlHIxqYDn682wQD7RNp9UujOQsHog2uS0r2vzr4pW+sXf90NeeayjcNaX3fFg==}
     engines: {node: '>=6.9.0'}
 
-  '@bitsentry/plugin-sdk@https://github.com/bitsentry-ai/bitsentry-plugin-sdk/releases/download/v0.2.0/bitsentry-plugin-sdk-0.2.0.tgz':
-    resolution: {tarball: https://github.com/bitsentry-ai/bitsentry-plugin-sdk/releases/download/v0.2.0/bitsentry-plugin-sdk-0.2.0.tgz}
-    version: 0.2.0
+  '@bitsentry/plugin-sdk@https://github.com/bitsentry-ai/bitsentry-plugin-sdk/releases/download/v0.3.0/bitsentry-plugin-sdk-0.3.0.tgz':
+    resolution: {tarball: https://github.com/bitsentry-ai/bitsentry-plugin-sdk/releases/download/v0.3.0/bitsentry-plugin-sdk-0.3.0.tgz}
+    version: 0.3.0
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -1579,7 +1579,7 @@ snapshots:
 
   '@babel/helper-validator-identifier@7.29.7': {}
 
-  '@bitsentry/plugin-sdk@https://github.com/bitsentry-ai/bitsentry-plugin-sdk/releases/download/v0.2.0/bitsentry-plugin-sdk-0.2.0.tgz(@eslint/js@10.0.1(eslint@10.11.0(jiti@2.7.0)))(@typescript/typescript6@6.0.2)(@vitest/eslint-plugin@1.6.28(@typescript-eslint/eslint-plugin@8.70.1(@typescript-eslint/parser@8.70.1(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0)))(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0)))(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0))(vitest@4.1.12(@types/node@25.9.8)(vite@8.4.2(@types/node@25.9.8)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.1))))(eslint-plugin-sonarjs@4.2.2(eslint@10.11.0(jiti@2.7.0)))(eslint-plugin-unicorn@68.0.0(eslint@10.11.0(jiti@2.7.0)))(eslint@10.11.0(jiti@2.7.0))(globals@17.12.0)(typescript-eslint@8.70.1(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0)))':
+  '@bitsentry/plugin-sdk@https://github.com/bitsentry-ai/bitsentry-plugin-sdk/releases/download/v0.3.0/bitsentry-plugin-sdk-0.3.0.tgz(@eslint/js@10.0.1(eslint@10.11.0(jiti@2.7.0)))(@typescript/typescript6@6.0.2)(@vitest/eslint-plugin@1.6.28(@typescript-eslint/eslint-plugin@8.70.1(@typescript-eslint/parser@8.70.1(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0)))(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0)))(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0))(vitest@4.1.12(@types/node@25.9.8)(vite@8.4.2(@types/node@25.9.8)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.1))))(eslint-plugin-sonarjs@4.2.2(eslint@10.11.0(jiti@2.7.0)))(eslint-plugin-unicorn@68.0.0(eslint@10.11.0(jiti@2.7.0)))(eslint@10.11.0(jiti@2.7.0))(globals@17.12.0)(typescript-eslint@8.70.1(@typescript/typescript6@6.0.2)(eslint@10.11.0(jiti@2.7.0)))':
     dependencies:
       zod: 4.6.5
     optionalDependencies:
