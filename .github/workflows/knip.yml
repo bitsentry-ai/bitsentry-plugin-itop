@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         node-version: [22.12.0, 22]
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -51,7 +51,7 @@ jobs:
       github.base_ref != github.event.repository.default_branch &&
       contains(fromJSON('["opened", "reopened", "closed"]'), github.event.action)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       actions: write
     steps:
