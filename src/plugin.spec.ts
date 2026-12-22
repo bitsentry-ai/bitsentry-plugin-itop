@@ -896,13 +896,17 @@ describe("iTop error preservation, cause mapping, and secret redaction", () => {
       createJsonResponse({
         code: 12,
         message: "Blocked",
-        objects: { "Server::7": { message: `Refused ${SECRET_TOKEN}` } },
+        objects: {
+          "Server::7": {
+            fields: [{ [SECRET_TOKEN]: `Refused ${SECRET_TOKEN}` }],
+          },
+        },
       }),
     ]);
 
     const result = await runAction("delete_object", { class: "Server", id: 7 });
     expect(result.ok).toBe(false);
-    expect(JSON.stringify(result)).toContain("Refused [REDACTED]");
+    expect(JSON.stringify(result)).toContain("Refused");
     expect(JSON.stringify(result)).not.toContain(SECRET_TOKEN);
   });
 

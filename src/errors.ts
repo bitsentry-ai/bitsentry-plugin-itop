@@ -1,6 +1,9 @@
 import type { DesktopPluginCodeActionHandlerResult } from "@bitsentry/plugin-sdk";
 import { redactText, type FetchJsonResult } from "@bitsentry/plugin-sdk/http";
-import { readOptionalString } from "@bitsentry/plugin-sdk/parsers";
+import {
+  isPlainRecord,
+  readOptionalString,
+} from "@bitsentry/plugin-sdk/parsers";
 import { pluginError } from "@bitsentry/plugin-sdk/runtime";
 
 type ErrorCategory = "auth" | "not_found" | "validation" | "upstream";
@@ -54,13 +57,21 @@ function clean(text: string, secrets: readonly string[]): string {
 }
 
 function redactNestedText(value: unknown, secrets: readonly string[]): unknown {
-  if (value === undefined) {
-    return undefined;
+  if (typeof value === "string") {
+    return clean(value, secrets);
   }
-  const json = JSON.stringify(value, (_key, entry: unknown) =>
-    typeof entry === "string" ? redactText(entry, { secrets }) : entry,
+  if (Array.isArray(value)) {
+    return value.map((entry) => redactNestedText(entry, secrets));
+  }
+  if (!isPlainRecord(value)) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [
+      clean(key, secrets),
+      redactNestedText(entry, secrets),
+    ]),
   );
-  return JSON.parse(json) as unknown;
 }
 
 function classifyItopError(
@@ -174,19 +185,11 @@ function httpCategory(status: number): ErrorCategory {
   return "upstream";
 }
 
-function appendHints(
-  base: string,
-  safeError: string,
-  reconcile: boolean,
-): string {
-  let summary = base;
-  if (/exceeded maximum allowed size/i.test(safeError)) {
-    summary = `${summary} Narrow outputFields or limit.`;
+function appendReconcileHint(base: string, reconcile: boolean): string {
+  if (!reconcile) {
+    return base;
   }
-  if (reconcile) {
-    summary = `${summary} The write may have been applied; verify in iTop before retrying.`;
-  }
-  return summary;
+  return `${base} The write may have been applied; verify in iTop before retrying.`;
 }
 
 /** Maps a failed fetchJson result into a structured redacted plugin error. */
@@ -210,9 +213,8 @@ export function buildTransportOrHttpError(
   if (result.status >= 200 && result.status < 300) {
     return pluginError(
       502,
-      appendHints(
+      appendReconcileHint(
         safeError || "iTop returned invalid JSON.",
-        safeError,
         reconcile,
       ),
       { category: "upstream", httpStatus: result.status, ...common },
@@ -220,7 +222,7 @@ export function buildTransportOrHttpError(
   }
   if (result.status >= 400) {
     const base = `iTop failed (HTTP ${String(result.status)})`;
-    return pluginError(result.status, appendHints(base, safeError, reconcile), {
+    return pluginError(result.status, appendReconcileHint(base, reconcile), {
       category: httpCategory(result.status),
       ...common,
     });
@@ -228,9 +230,8 @@ export function buildTransportOrHttpError(
   if (result.timedOut === true) {
     return pluginError(
       504,
-      appendHints(
+      appendReconcileHint(
         `iTop request timed out: ${safeError || "operation timed out."}`,
-        safeError,
         reconcile,
       ),
       { category: "upstream", timedOut: true, ...common },
@@ -238,11 +239,14 @@ export function buildTransportOrHttpError(
   }
   const cancelled =
     result.timedOut === false || /was cancelled/i.test(safeError);
+  const detail = safeError.replace(
+    /exceeded maximum allowed size.*/i,
+    "$& Narrow outputFields or limit.",
+  );
   return pluginError(
     502,
-    appendHints(
-      `iTop request failed: ${safeError || "network error."}`,
-      safeError,
+    appendReconcileHint(
+      `iTop request failed: ${detail || "network error."}`,
       reconcile,
     ),
     {
