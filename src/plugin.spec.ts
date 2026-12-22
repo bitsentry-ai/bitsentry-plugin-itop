@@ -875,7 +875,7 @@ describe("iTop error preservation, cause mapping, and secret redaction", () => {
     expect(objectCodeFive.summary).not.toContain("authentication failed");
   });
 
-  it("extracts redacted JSON messages from HTTP non-2xx responses", async () => {
+  it("never repeats the message of an HTTP non-2xx response", async () => {
     installFetch([
       createJsonResponse(
         { code: 1, message: `Bad auth for ${SECRET_TOKEN}` },
@@ -886,7 +886,27 @@ describe("iTop error preservation, cause mapping, and secret redaction", () => {
     const result = await runAction("list_operations", {});
     expect(result.ok).toBe(false);
     expect(result.status).toBe(401);
-    expect(result.summary).toContain("Bad auth for [REDACTED]");
+    expect(result.summary).toContain("iTop failed (HTTP 401)");
+    expect(JSON.stringify(result)).not.toContain("Bad auth");
+    expect(JSON.stringify(result)).not.toContain(SECRET_TOKEN);
+  });
+
+  it("redacts a login inside returned objects", async () => {
+    installFetch([
+      createJsonResponse({
+        code: 12,
+        message: "Blocked",
+        objects: {
+          "Server::7": {
+            fields: [{ [SECRET_TOKEN]: `Refused ${SECRET_TOKEN}` }],
+          },
+        },
+      }),
+    ]);
+
+    const result = await runAction("delete_object", { class: "Server", id: 7 });
+    expect(result.ok).toBe(false);
+    expect(JSON.stringify(result)).toContain("Refused");
     expect(JSON.stringify(result)).not.toContain(SECRET_TOKEN);
   });
 
@@ -901,7 +921,7 @@ describe("iTop error preservation, cause mapping, and secret redaction", () => {
         objects: {
           "UserRequest::1": {
             code: 100,
-            message: `Echoed auth_pwd=${SECRET_PASSWORD} and trimmed '${SECRET_PASSWORD.trim()}' and {"auth_pwd":"fallback-secret"}`,
+            message: `Echoed ops and auth_pwd=${SECRET_PASSWORD} and trimmed '${SECRET_PASSWORD.trim()}' and {"auth_pwd":"fallback-secret"}`,
             class: "UserRequest",
             key: "1",
           },
@@ -927,6 +947,7 @@ describe("iTop error preservation, cause mapping, and secret redaction", () => {
     );
     expect(objectError.ok).toBe(false);
     const serializedObjectError = JSON.stringify(objectError);
+    expect(serializedObjectError).not.toContain("Echoed ops");
     expect(serializedObjectError).not.toContain(SECRET_PASSWORD);
     expect(serializedObjectError).not.toContain(SECRET_PASSWORD.trim());
     expect(serializedObjectError).not.toContain("word,secret");
