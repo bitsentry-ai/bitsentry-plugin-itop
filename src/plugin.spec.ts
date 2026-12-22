@@ -875,19 +875,77 @@ describe("iTop error preservation, cause mapping, and secret redaction", () => {
     expect(objectCodeFive.summary).not.toContain("authentication failed");
   });
 
-  it("extracts redacted JSON messages from HTTP non-2xx responses", async () => {
+  it.each([401, 500])(
+    "never repeats the request when an HTTP %i answer echoes it",
+    async (status) => {
+      const echo = `Refused: auth_user=night.operator&auth_pwd=${encodeURIComponent(SECRET_PASSWORD)}&json_data={"comment":"Change for the network team"}`;
+      installFetch([
+        createTextResponse(echo, status),
+        createJsonResponse({ code: 1, message: echo }, status),
+      ]);
+
+      for (let answer = 0; answer < 2; answer += 1) {
+        const result = await runAction(
+          "update_object",
+          {
+            id: 1,
+            fields: { title: "X" },
+            comment: "Change for the network team",
+          },
+          {
+            auth: {
+              baseUrl: BASE_URL,
+              username: "night.operator",
+              password: SECRET_PASSWORD,
+            },
+          },
+        );
+        expect(result.status).toBe(status);
+        expect(result.summary).toContain(
+          `iTop failed (HTTP ${String(status)})`,
+        );
+        expect(JSON.stringify(result)).not.toMatch(
+          /night\.operator|auth_|network team/,
+        );
+      }
+    },
+  );
+
+  it("redacts a login inside returned objects, and a login that is a common word keeps the category", async () => {
+    const auth = {
+      baseUrl: BASE_URL,
+      username: "user",
+      password: SECRET_PASSWORD,
+    };
     installFetch([
-      createJsonResponse(
-        { code: 1, message: `Bad auth for ${SECRET_TOKEN}` },
-        401,
-      ),
+      createJsonResponse({
+        code: 12,
+        message: "Blocked",
+        objects: { "Server::7": { message: `Refused ${SECRET_PASSWORD}` } },
+      }),
+      createJsonResponse({
+        code: 0,
+        objects: {
+          "Server::7": { code: 100, message: "The user is not allowed" },
+        },
+      }),
     ]);
 
-    const result = await runAction("list_operations", {});
-    expect(result.ok).toBe(false);
-    expect(result.status).toBe(401);
-    expect(result.summary).toContain("Bad auth for [REDACTED]");
-    expect(JSON.stringify(result)).not.toContain(SECRET_TOKEN);
+    const blocked = await runAction(
+      "delete_object",
+      { class: "Server", id: 7 },
+      { auth },
+    );
+    expect(blocked.data).toMatchObject({
+      code: 12,
+      objects: { "Server::7": { message: "Refused [REDACTED]" } },
+    });
+    const denied = await runAction(
+      "update_object",
+      { class: "Server", id: 7, fields: { name: "X" } },
+      { auth },
+    );
+    expect(denied.status).toBe(403);
   });
 
   it("never leaks tokens or passwords with delimiters, spaces, trimmed variants, or string codes", async () => {
@@ -901,7 +959,7 @@ describe("iTop error preservation, cause mapping, and secret redaction", () => {
         objects: {
           "UserRequest::1": {
             code: 100,
-            message: `Echoed auth_pwd=${SECRET_PASSWORD} and trimmed '${SECRET_PASSWORD.trim()}' and {"auth_pwd":"fallback-secret"}`,
+            message: `Echoed ops and auth_pwd=${SECRET_PASSWORD} and trimmed '${SECRET_PASSWORD.trim()}' and {"auth_pwd":"fallback-secret"}`,
             class: "UserRequest",
             key: "1",
           },
@@ -927,6 +985,7 @@ describe("iTop error preservation, cause mapping, and secret redaction", () => {
     );
     expect(objectError.ok).toBe(false);
     const serializedObjectError = JSON.stringify(objectError);
+    expect(objectError.summary).toContain("Echoed [REDACTED] and");
     expect(serializedObjectError).not.toContain(SECRET_PASSWORD);
     expect(serializedObjectError).not.toContain(SECRET_PASSWORD.trim());
     expect(serializedObjectError).not.toContain("word,secret");

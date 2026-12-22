@@ -351,7 +351,8 @@ async function executeOperation(
     json_data: JSON.stringify(body),
   });
   applyCredentials(form, context.auth);
-  const secrets = collectSecrets(context.auth.authToken, context.auth.password);
+  const { authToken, username, password } = context.auth;
+  const secrets = collectSecrets(authToken, username, password);
 
   const preflight = checkOperationDeadline(context.operation);
   if (preflight !== undefined) {

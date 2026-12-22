@@ -1,9 +1,5 @@
 import type { DesktopPluginCodeActionHandlerResult } from "@bitsentry/plugin-sdk";
-import {
-  extractJsonErrorField,
-  redactText,
-  type FetchJsonResult,
-} from "@bitsentry/plugin-sdk/http";
+import { redactText, type FetchJsonResult } from "@bitsentry/plugin-sdk/http";
 import { readOptionalString } from "@bitsentry/plugin-sdk/parsers";
 import { pluginError } from "@bitsentry/plugin-sdk/runtime";
 
@@ -55,6 +51,16 @@ function clean(text: string, secrets: readonly string[]): string {
     collapseWhitespace: true,
     maxChars: MAX_ERROR_CHARS,
   });
+}
+
+function redactNestedText(value: unknown, secrets: readonly string[]): unknown {
+  if (value === undefined) {
+    return undefined;
+  }
+  const json = JSON.stringify(value, (_key, entry: unknown) =>
+    typeof entry === "string" ? redactText(entry, { secrets }) : entry,
+  );
+  return JSON.parse(json) as unknown;
 }
 
 function classifyItopError(
@@ -115,10 +121,10 @@ export function buildItopApiError(
 ): DesktopPluginCodeActionHandlerResult {
   const raw = readOptionalString(rawMessage);
   const message = raw === undefined ? "" : clean(raw, secrets);
-  const safeCode = typeof code === "string" ? clean(code, secrets) : code;
+  const safeCode = redactNestedText(code, secrets);
   const classified = classifyItopError(
-    safeCode,
-    message,
+    code,
+    raw ?? "",
     meta?.objectKey !== undefined,
   );
   const cleanObjectKey =
@@ -143,11 +149,10 @@ export function buildItopApiError(
     data.class = clean(meta.className, secrets);
   }
   if (meta?.key !== undefined) {
-    data.key =
-      typeof meta.key === "string" ? clean(meta.key, secrets) : meta.key;
+    data.key = redactNestedText(meta.key, secrets);
   }
   if (meta?.objects !== undefined) {
-    data.objects = meta.objects;
+    data.objects = redactNestedText(meta.objects, secrets);
   }
   return pluginError(
     classified.status,
@@ -214,15 +219,7 @@ export function buildTransportOrHttpError(
     );
   }
   if (result.status >= 400) {
-    const jsonMsg = extractJsonErrorField(result.bodyText, {
-      fields: ["message"],
-      secrets,
-      maxChars: MAX_ERROR_CHARS,
-    });
-    let base = `iTop failed (${safeError || `HTTP ${String(result.status)}`})`;
-    if (jsonMsg !== undefined) {
-      base = `iTop failed (HTTP ${String(result.status)}): ${jsonMsg}`;
-    }
+    const base = `iTop failed (HTTP ${String(result.status)})`;
     return pluginError(result.status, appendHints(base, safeError, reconcile), {
       category: httpCategory(result.status),
       ...common,
