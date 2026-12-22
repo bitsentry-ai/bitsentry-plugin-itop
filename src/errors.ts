@@ -198,7 +198,6 @@ export function buildTransportOrHttpError(
   secrets: readonly string[],
   isWrite: boolean,
 ): DesktopPluginCodeActionHandlerResult {
-  const safeError = clean(result.error, secrets);
   const reconcile =
     isWrite &&
     result.attempts >= 1 &&
@@ -210,6 +209,14 @@ export function buildTransportOrHttpError(
     ...(reconcile ? { reconcileRequired: true } : {}),
   };
 
+  if (result.status >= 400) {
+    const base = `iTop failed (HTTP ${String(result.status)})`;
+    return pluginError(result.status, appendReconcileHint(base, reconcile), {
+      category: httpCategory(result.status),
+      ...common,
+    });
+  }
+  const safeError = clean(result.error, secrets);
   if (result.status >= 200 && result.status < 300) {
     return pluginError(
       502,
@@ -219,13 +226,6 @@ export function buildTransportOrHttpError(
       ),
       { category: "upstream", httpStatus: result.status, ...common },
     );
-  }
-  if (result.status >= 400) {
-    const base = `iTop failed (HTTP ${String(result.status)})`;
-    return pluginError(result.status, appendReconcileHint(base, reconcile), {
-      category: httpCategory(result.status),
-      ...common,
-    });
   }
   if (result.timedOut === true) {
     return pluginError(
